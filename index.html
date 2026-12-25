@@ -229,10 +229,12 @@ function startTimer() {
   beep(1); // also unlocks audio on first user gesture
   endAt = Date.now() + remaining * 1000;
   timerId = setInterval(tick, 250);
+  scheduleFinishNotification();
   startBtn.textContent = '⏸ Pause';
 }
 function stopTimer() {
   if (timerId && endAt) remaining = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+  cancelFinishNotification();
   clearInterval(timerId);
   timerId = null;
   endAt = null;
@@ -249,8 +251,10 @@ function tick() {
   render();
 }
 function completeSession() {
+  const finishedLabel = MODES[mode].label;
   stopTimer();
   beep(3);
+  notifyFinished(finishedLabel);
   if (mode === 'focus') {
     cycleSessions++;
     // Long break after every 4 focus sessions, short break otherwise
@@ -268,6 +272,30 @@ function completeSession() {
     setMode('focus', false);
   }
   render();
+}
+
+/* ---------- Finish notification (native bridge in WorkHub, Web Notification on web) ---------- */
+function scheduleFinishNotification() {
+  const title = '🍅 ' + MODES[mode].label + ' finished!';
+  const body = mode === 'focus' ? 'Focus session complete. Time for a break.' : 'Break over. Ready to focus again?';
+  try {
+    if (window.AndroidBridge && AndroidBridge.scheduleNotify) {
+      AndroidBridge.scheduleNotify(title, body, remaining * 1000);
+    } else if (window.Notification && Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
+  } catch (e) { /* notification unavailable — timer still works */ }
+}
+function cancelFinishNotification() {
+  try { if (window.AndroidBridge && AndroidBridge.cancelNotify) AndroidBridge.cancelNotify(); } catch (e) {}
+}
+function notifyFinished(label) {
+  const title = '🍅 ' + label + ' finished!';
+  const body = label === MODES.focus.label ? 'Focus session complete. Time for a break.' : 'Break over. Ready to focus again?';
+  try {
+    if (window.AndroidBridge && AndroidBridge.notify) AndroidBridge.notify(title, body);
+    else if (window.Notification && Notification.permission === 'granted') new Notification(title, { body: body });
+  } catch (e) {}
 }
 
 /* ---------- Events ---------- */
