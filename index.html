@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pomodoro Focus Timer</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  :root{
+    --bg:#0d1117;--card:#161b26;--border:#262f42;--text:#eef2f8;--muted:#93a1b8;
+    --focus:#ff5a5a;--short:#2dd4a8;--long:#4da3ff;--accent:var(--focus);
+  }
+  body{
+    min-height:100vh;background:radial-gradient(1000px 600px at 50% -10%,#1c2740 0%,var(--bg) 60%);
+    color:var(--text);font-family:'Segoe UI',system-ui,-apple-system,Roboto,sans-serif;
+    display:flex;align-items:center;justify-content:center;padding:20px 14px;
+  }
+  .app{width:min(460px,100%);background:var(--card);border:1px solid var(--border);
+    border-radius:24px;padding:26px 24px 22px;box-shadow:0 24px 60px rgba(0,0,0,.5);text-align:center}
+  h1{font-size:26px;letter-spacing:.01em}
+  h1 .tomato{filter:drop-shadow(0 4px 10px rgba(255,90,90,.45))}
+  .tagline{color:var(--muted);font-size:13.5px;margin:5px 0 20px}
+  .modes{display:flex;gap:8px;background:#0f141f;border:1px solid var(--border);
+    border-radius:999px;padding:5px;margin-bottom:22px}
+  .modes button{flex:1;border:none;cursor:pointer;background:transparent;color:var(--muted);
+    font:inherit;font-size:13.5px;font-weight:700;padding:10px 4px;border-radius:999px;transition:.2s}
+  .modes button.active{color:#0b0f16}
+  .modes button[data-mode="focus"].active{background:var(--focus)}
+  .modes button[data-mode="short"].active{background:var(--short)}
+  .modes button[data-mode="long"].active{background:var(--long)}
+  .ring-wrap{position:relative;width:min(300px,78vw);aspect-ratio:1;margin:0 auto 8px}
+  .ring-wrap svg{width:100%;height:100%;transform:rotate(-90deg)}
+  .ring-bg{fill:none;stroke:#232c40;stroke-width:12}
+  .ring-fg{fill:none;stroke:var(--accent);stroke-width:12;stroke-linecap:round;
+    transition:stroke-dashoffset .35s linear,stroke .3s;filter:drop-shadow(0 0 10px var(--accent))}
+  .ring-center{position:absolute;inset:0;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:2px}
+  #time{font-size:clamp(54px,16vw,72px);font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+  #modeLabel{color:var(--muted);font-size:14px;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+  #taskDisplay{color:var(--accent);font-size:14px;font-weight:700;max-width:85%;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:19px}
+  .controls{display:flex;gap:10px;justify-content:center;margin:16px 0 18px}
+  .btn{border:none;cursor:pointer;font:inherit;font-weight:800;border-radius:999px;transition:.15s}
+  .btn:active{transform:scale(.96)}
+  #startBtn{background:var(--accent);color:#0b0f16;font-size:18px;padding:15px 46px;
+    box-shadow:0 10px 26px rgba(0,0,0,.4)}
+  #startBtn:hover{filter:brightness(1.08)}
+  #resetBtn{background:#0f141f;color:var(--text);border:1px solid var(--border);
+    font-size:15px;padding:15px 24px}
+  .task-row{display:flex;gap:8px;margin-bottom:18px}
+  #taskInput{flex:1;background:#0f141f;border:1px solid var(--border);border-radius:14px;
+    color:var(--text);font:inherit;font-size:15px;padding:13px 16px;outline:none;min-width:0}
+  #taskInput:focus{border-color:var(--accent)}
+  #taskInput::placeholder{color:#5c6a82}
+  .stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+  .stat{background:#0f141f;border:1px solid var(--border);border-radius:16px;padding:13px 6px}
+  .stat b{display:block;font-size:23px}
+  .stat span{color:var(--muted);font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+  .dots{display:flex;gap:7px;justify-content:center;margin:14px 0 2px}
+  .dot{width:11px;height:11px;border-radius:50%;background:#232c40;transition:.3s}
+  .dot.done{background:var(--focus);box-shadow:0 0 8px rgba(255,90,90,.7)}
+  footer{color:#5c6a82;font-size:12px;margin-top:16px}
+  kbd{background:#0f141f;border:1px solid var(--border);border-bottom-width:2px;
+    border-radius:5px;padding:1px 6px;font-size:11px;font-family:inherit}
+  @media(max-width:420px){.app{padding:22px 16px 18px}#startBtn{padding:15px 34px}}
+</style>
+</head>
+<body>
+<main class="app">
+  <h1><span class="tomato">🍅</span> Pomodoro Focus Timer</h1>
+  <p class="tagline">Focus for 25 minutes. Rest. Repeat. Get things done.</p>
+
+  <div class="modes" role="tablist" aria-label="Timer mode">
+    <button data-mode="focus" class="active">Focus · 25</button>
+    <button data-mode="short">Short Break · 5</button>
+    <button data-mode="long">Long Break · 15</button>
+  </div>
+
+  <div class="ring-wrap">
+    <svg viewBox="0 0 300 300" aria-hidden="true">
+      <circle class="ring-bg" cx="150" cy="150" r="134"></circle>
+      <circle class="ring-fg" id="ring" cx="150" cy="150" r="134"></circle>
+    </svg>
+    <div class="ring-center">
+      <div id="taskDisplay"></div>
+      <div id="time">25:00</div>
+      <div id="modeLabel">Focus</div>
+    </div>
+  </div>
+
+  <div class="dots" id="dots" aria-label="Sessions in this cycle"></div>
+
+  <div class="controls">
+    <button class="btn" id="startBtn">▶ Start</button>
+    <button class="btn" id="resetBtn">↻ Reset</button>
+  </div>
+
+  <div class="task-row">
+    <input id="taskInput" type="text" maxlength="60"
+      placeholder="🎯 What are you focusing on? (optional)" autocomplete="off">
+  </div>
+
+  <div class="stats">
+    <div class="stat"><b id="statToday">0</b><span>Sessions today</span></div>
+    <div class="stat"><b id="statMinutes">0</b><span>Focus min today</span></div>
+    <div class="stat"><b id="statTotal">0</b><span>All-time sessions</span></div>
+  </div>
+
+  <footer><kbd>Space</kbd> start / pause &nbsp;·&nbsp; <kbd>R</kbd> reset &nbsp;·&nbsp; Long break after every 4 focus sessions</footer>
+</main>
+
+<script>
+'use strict';
+
+/* ---------- Config ---------- */
+const MODES = {
+  focus: { label: 'Focus',       minutes: 25, color: '#ff5a5a' },
+  short: { label: 'Short Break', minutes: 5,  color: '#2dd4a8' },
+  long:  { label: 'Long Break',  minutes: 15, color: '#4da3ff' }
+};
+const SESSIONS_PER_CYCLE = 4;
+
+/* ---------- State ---------- */
+let mode = 'focus';
+let totalSeconds = MODES.focus.minutes * 60;
+let remaining = totalSeconds;
+let timerId = null;
+let cycleSessions = 0; // focus sessions completed in current cycle (0-4)
+
+/* ---------- Elements ---------- */
+const $ = id => document.getElementById(id);
+const timeEl = $('time'), modeLabelEl = $('modeLabel'), ringEl = $('ring');
+const startBtn = $('startBtn'), resetBtn = $('resetBtn');
+const taskInput = $('taskInput'), taskDisplay = $('taskDisplay');
+const CIRCUMFERENCE = 2 * Math.PI * 134;
+ringEl.style.strokeDasharray = CIRCUMFERENCE;
+
+/* ---------- Stats (localStorage) ---------- */
+const STORE_KEY = 'pomodoroFocusStats';
+function todayKey() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') +
+         '-' + String(d.getDate()).padStart(2, '0');
+}
+function loadStats() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE_KEY)) || {};
+    if (s.date !== todayKey()) { s.date = todayKey(); s.sessionsToday = 0; s.minutesToday = 0; }
+    s.totalSessions = s.totalSessions || 0;
+    return s;
+  } catch (e) {
+    return { date: todayKey(), sessionsToday: 0, minutesToday: 0, totalSessions: 0 };
+  }
+}
+function saveStats(s) {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) {}
+}
+function renderStats() {
+  const s = loadStats();
+  $('statToday').textContent = s.sessionsToday;
+  $('statMinutes').textContent = s.minutesToday;
+  $('statTotal').textContent = s.totalSessions;
+}
+
+/* ---------- Sound (WebAudio, no files) ---------- */
+let audioCtx = null;
+function beep(times) {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    for (let i = 0; i < times; i++) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 880;
+      const t = audioCtx.currentTime + i * 0.35;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.35, t + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(t);
+      osc.stop(t + 0.3);
+    }
+  } catch (e) { /* audio unavailable — timer still works */ }
+}
+
+/* ---------- Rendering ---------- */
+function format(sec) {
+  return String(Math.floor(sec / 60)).padStart(2, '0') + ':' +
+         String(sec % 60).padStart(2, '0');
+}
+function render() {
+  timeEl.textContent = format(remaining);
+  modeLabelEl.textContent = MODES[mode].label;
+  document.title = format(remaining) + ' · ' + MODES[mode].label + ' — Pomodoro Focus';
+  const progress = totalSeconds ? remaining / totalSeconds : 0;
+  ringEl.style.strokeDashoffset = CIRCUMFERENCE * (1 - progress);
+  document.documentElement.style.setProperty('--accent', MODES[mode].color);
+  taskDisplay.textContent = taskInput.value.trim();
+  // cycle dots
+  const dots = $('dots');
+  dots.innerHTML = '';
+  for (let i = 0; i < SESSIONS_PER_CYCLE; i++) {
+    const d = document.createElement('div');
+    d.className = 'dot' + (i < cycleSessions ? ' done' : '');
+    dots.appendChild(d);
+  }
+  document.querySelectorAll('.modes button').forEach(b =>
+    b.classList.toggle('active', b.dataset.mode === mode));
+}
+
+/* ---------- Timer logic ---------- */
+function setMode(next, autoStart) {
+  stopTimer();
+  mode = next;
+  totalSeconds = MODES[mode].minutes * 60;
+  remaining = totalSeconds;
+  render();
+  if (autoStart) startTimer();
+}
+function startTimer() {
+  if (timerId) return;
+  beep(1); // also unlocks audio on first user gesture
+  timerId = setInterval(tick, 1000);
+  startBtn.textContent = '⏸ Pause';
+}
+function stopTimer() {
+  clearInterval(timerId);
+  timerId = null;
+  startBtn.textContent = '▶ Start';
+}
+function tick() {
+  remaining--;
+  if (remaining <= 0) {
+    remaining = 0;
+    render();
+    completeSession();
+    return;
+  }
+  render();
+}
+function completeSession() {
+  stopTimer();
+  beep(3);
+  if (mode === 'focus') {
+    cycleSessions++;
+    const s = loadStats();
+    s.sessionsToday++;
+    s.minutesToday += MODES.focus.minutes;
+    s.totalSessions++;
+    saveStats(s);
+    renderStats();
+    // Long break after every 4 focus sessions, short break otherwise
+    if (cycleSessions >= SESSIONS_PER_CYCLE) {
+      cycleSessions = 0;
+      setMode('long', false);
+    } else {
+      setMode('short', false);
+    }
+  } else {
+    setMode('focus', false);
+  }
+  render();
+}
+
+/* ---------- Events ---------- */
+startBtn.addEventListener('click', () => timerId ? stopTimer() : startTimer());
+resetBtn.addEventListener('click', () => setMode(mode, false));
+document.querySelectorAll('.modes button').forEach(b =>
+  b.addEventListener('click', () => setMode(b.dataset.mode, false)));
+taskInput.addEventListener('input', render);
+window.addEventListener('keydown', e => {
+  if (e.target === taskInput) return;
+  if (e.code === 'Space') { e.preventDefault(); timerId ? stopTimer() : startTimer(); }
+  if (e.key === 'r' || e.key === 'R') setMode(mode, false);
+});
+
+/* ---------- Init ---------- */
+renderStats();
+render();
+</script>
+</body>
+</html>
