@@ -23,7 +23,7 @@
   .modes{display:flex;gap:8px;background:#0f141f;border:1px solid var(--border);
     border-radius:999px;padding:5px;margin-bottom:22px}
   .modes button{flex:1;border:none;cursor:pointer;background:transparent;color:var(--muted);
-    font:inherit;font-size:13.5px;font-weight:700;padding:10px 4px;border-radius:999px;transition:.2s}
+    font:inherit;font-size:13.5px;font-weight:700;min-height:44px;padding:10px 4px;border-radius:999px;transition:.2s}
   .modes button.active{color:#0b0f16}
   .modes button[data-mode="focus"].active{background:var(--focus)}
   .modes button[data-mode="short"].active{background:var(--short)}
@@ -49,7 +49,7 @@
     font-size:15px;padding:15px 24px}
   .task-row{display:flex;gap:8px;margin-bottom:18px}
   #taskInput{flex:1;background:#0f141f;border:1px solid var(--border);border-radius:14px;
-    color:var(--text);font:inherit;font-size:15px;padding:13px 16px;outline:none;min-width:0}
+    color:var(--text);font:inherit;font-size:16px;padding:13px 16px;outline:none;min-width:0}
   #taskInput:focus{border-color:var(--accent)}
   #taskInput::placeholder{color:#5c6a82}
   .stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
@@ -125,6 +125,7 @@ let mode = 'focus';
 let totalSeconds = MODES.focus.minutes * 60;
 let remaining = totalSeconds;
 let timerId = null;
+let endAt = null; // wall-clock deadline, so background throttling/sleep cannot stretch the timer
 let cycleSessions = 0; // focus sessions completed in current cycle (0-4)
 
 /* ---------- Elements ---------- */
@@ -146,10 +147,14 @@ function loadStats() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE_KEY)) || {};
     if (s.date !== todayKey()) { s.date = todayKey(); s.sessionsToday = 0; s.minutesToday = 0; }
-    s.totalSessions = s.totalSessions || 0;
+    ['sessionsToday','minutesToday','totalSessions'].forEach(function (k) {
+      s[k] = (typeof s[k] === 'number' && isFinite(s[k]) && s[k] > 0) ? Math.floor(s[k]) : 0;
+    });
+    s.cycleSessions = (typeof s.cycleSessions === 'number' && isFinite(s.cycleSessions))
+      ? Math.max(0, Math.min(SESSIONS_PER_CYCLE - 1, Math.floor(s.cycleSessions))) : 0;
     return s;
   } catch (e) {
-    return { date: todayKey(), sessionsToday: 0, minutesToday: 0, totalSessions: 0 };
+    return { date: todayKey(), sessionsToday: 0, minutesToday: 0, totalSessions: 0, cycleSessions: 0 };
   }
 }
 function saveStats(s) {
@@ -220,17 +225,21 @@ function setMode(next, autoStart) {
 }
 function startTimer() {
   if (timerId) return;
+  if (remaining <= 0) remaining = totalSeconds;
   beep(1); // also unlocks audio on first user gesture
-  timerId = setInterval(tick, 1000);
+  endAt = Date.now() + remaining * 1000;
+  timerId = setInterval(tick, 250);
   startBtn.textContent = '⏸ Pause';
 }
 function stopTimer() {
+  if (timerId && endAt) remaining = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
   clearInterval(timerId);
   timerId = null;
+  endAt = null;
   startBtn.textContent = '▶ Start';
 }
 function tick() {
-  remaining--;
+  remaining = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
   if (remaining <= 0) {
     remaining = 0;
     render();
@@ -244,19 +253,17 @@ function completeSession() {
   beep(3);
   if (mode === 'focus') {
     cycleSessions++;
+    // Long break after every 4 focus sessions, short break otherwise
+    const longBreak = cycleSessions >= SESSIONS_PER_CYCLE;
+    if (longBreak) cycleSessions = 0;
     const s = loadStats();
     s.sessionsToday++;
     s.minutesToday += MODES.focus.minutes;
     s.totalSessions++;
+    s.cycleSessions = cycleSessions;
     saveStats(s);
     renderStats();
-    // Long break after every 4 focus sessions, short break otherwise
-    if (cycleSessions >= SESSIONS_PER_CYCLE) {
-      cycleSessions = 0;
-      setMode('long', false);
-    } else {
-      setMode('short', false);
-    }
+    setMode(longBreak ? 'long' : 'short', false);
   } else {
     setMode('focus', false);
   }
@@ -270,12 +277,14 @@ document.querySelectorAll('.modes button').forEach(b =>
   b.addEventListener('click', () => setMode(b.dataset.mode, false)));
 taskInput.addEventListener('input', render);
 window.addEventListener('keydown', e => {
-  if (e.target === taskInput) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target === taskInput || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName || '')) return;
   if (e.code === 'Space') { e.preventDefault(); timerId ? stopTimer() : startTimer(); }
   if (e.key === 'r' || e.key === 'R') setMode(mode, false);
 });
 
 /* ---------- Init ---------- */
+cycleSessions = loadStats().cycleSessions || 0;
 renderStats();
 render();
 </script>
